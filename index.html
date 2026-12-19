@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="format-detection" content="telephone=no">
+<title>經緯度評量系統｜iPhone Safari 連線測試（PoC）</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --ink: #17313b;
+    --muted: #4a636d;
+    --line: #d5e0e5;
+    --teal: #116e7a;
+    --bg: #ebf0f4;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; overflow-x: hidden; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); }
+  body {
+    min-height: 100vh;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", "Helvetica Neue", Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
+    color: var(--ink);
+    background: linear-gradient(180deg, #deeef2 0, var(--bg) 180px);
+    overflow-wrap: anywhere;
+  }
+  main {
+    width: 100%;
+    max-width: 480px;
+    margin: 0 auto;
+    padding: calc(24px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+  }
+  header { padding: 0 2px; margin-bottom: 20px; }
+  .tag { margin: 0 0 8px; color: var(--teal); font-weight: 700; }
+  h1 { margin: 0 0 8px; font-size: 22px; line-height: 1.35; }
+  .sub { margin: 0; color: var(--muted); }
+  .card {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 16px;
+    margin-bottom: 14px;
+    box-shadow: 0 8px 24px rgba(23, 49, 59, .07);
+  }
+  h2 { margin: 0 0 14px; font-size: 17px; }
+  .status { border-radius: 14px; padding: 18px 14px; background: #e6f0f4; color: #22505e; }
+  .status p { margin: 0; }
+  .status .main { font-size: 17px; font-weight: 700; }
+  .status .reason { margin-top: 6px; }
+  .status .reason:empty { display: none; }
+  .status[data-state="ok"] { background: #e4f5ea; color: #126b36; }
+  .status[data-state="fail"] { background: #fdebea; color: #a32020; }
+  dl { margin: 0; }
+  dl > div { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  dl > div:last-child { border-bottom: 0; }
+  dt { color: var(--muted); }
+  dd { margin: 2px 0 0; font-size: 17px; font-weight: 700; word-break: break-word; overflow-wrap: anywhere; }
+  dd.ua { font-size: 16px; font-weight: 400; word-break: break-all; -webkit-user-select: text; user-select: text; }
+  .device dl > div:first-child { padding-top: 0; }
+  .device dl > div:last-child { padding-bottom: 0; }
+  button {
+    display: block;
+    width: 100%;
+    min-height: 50px;
+    padding: 12px 16px;
+    border: 0;
+    border-radius: 14px;
+    font: inherit;
+    font-size: 17px;
+    font-weight: 700;
+    color: #fff;
+    background: var(--teal);
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  button.secondary { background: var(--ink); }
+  button:active { opacity: .85; }
+  button:disabled { opacity: .6; cursor: default; }
+  button:focus-visible { outline: 3px solid #6bb9c4; outline-offset: 2px; }
+  .copy-msg { min-height: 24px; margin: 10px 0 0; text-align: center; color: #126b36; font-weight: 700; }
+  .copy-msg.error { color: #a32020; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="tag">公開連線測試 · 不含正式資料</p>
+    <h1>經緯度評量系統｜iPhone Safari 連線測試（PoC）</h1>
+    <p class="sub">驗證獨立前端透過免 Cookie 連線存取後端（不顯示任何正式資料）</p>
+  </header>
+
+  <section class="card" aria-labelledby="result-title">
+    <h2 id="result-title">連線測試結果</h2>
+    <div class="status" id="status" data-state="loading" role="status">
+      <p class="main" id="status-main">連線中</p>
+      <p class="reason" id="status-reason"></p>
+    </div>
+    <dl>
+      <div><dt>耗時（ms）</dt><dd id="elapsed">—</dd></div>
+      <div><dt>後端版本</dt><dd id="version">—</dd></div>
+      <div><dt>後端時間</dt><dd id="server-time">—</dd></div>
+      <div><dt>測試次數</dt><dd id="count">0</dd></div>
+    </dl>
+    <button type="button" id="retry">重新測試連線</button>
+  </section>
+
+  <section class="card device" aria-labelledby="device-title">
+    <h2 id="device-title">目前裝置與瀏覽器資訊</h2>
+    <dl>
+      <div><dt>瀏覽器類型</dt><dd id="browser">—</dd></div>
+      <div><dt>可視範圍</dt><dd id="viewport">—</dd></div>
+      <div><dt>User-Agent</dt><dd class="ua" id="ua">—</dd></div>
+    </dl>
+  </section>
+
+  <section class="card" aria-label="複製診斷資訊">
+    <button type="button" class="secondary" id="copy">複製診斷資訊</button>
+    <p class="copy-msg" id="copy-msg" role="status"></p>
+  </section>
+  <noscript><p>此頁面需要啟用 JavaScript 才能進行連線測試。</p></noscript>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  const GAS_URL = 'https://script.google.com/macros/s/AKfycbzOcevCaoWTtbkQIiQ5xuV9daplY7K_DVahB9SuYnIuc84bGzZEXc__O7U5KSWlv_aHcQ/exec';
+  const TIMEOUT_MS = 15000;
+  const EMPTY = '—';
+  const $ = (id) => document.getElementById(id);
+
+  let count = 0;
+  let running = false;
+  let result = { state: 'loading', reason: '', elapsed: EMPTY, version: EMPTY, serverTime: EMPTY, testedAt: EMPTY };
+
+  const STATUS_TEXT = {
+    loading: '連線中',
+    ok: '✅ 連線成功（可穩定支援此瀏覽器）',
+    fail: '❌ 連線失敗'
+  };
+
+  // 固定以 UTC+8 計算，不受裝置時區影響；接受 ISO 字串、毫秒數字或數字字串
+  function formatTaipei(ts) {
+    if (ts === null || ts === undefined || ts === '') return EMPTY;
+    const isNumeric = typeof ts === 'number' || /^\d+$/.test(String(ts).trim());
+    const ms = isNumeric ? Number(ts) : Date.parse(ts);
+    const d = new Date(ms + 8 * 3600 * 1000);
+    if (isNaN(d.getTime())) return '無法解析（' + String(ts) + '）';
+    const p = (n) => String(n).padStart(2, '0');
+    return d.getUTCFullYear() + '/' + p(d.getUTCMonth() + 1) + '/' + p(d.getUTCDate()) + ' ' +
+      p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ':' + p(d.getUTCSeconds()) + '（台北）';
+  }
+
+  function detectBrowser(ua, touchPoints) {
+    const iPhone = /iPhone|iPod/.test(ua);
+    // iPadOS 預設使用 Mac 的 User-Agent，以觸控點數區分
+    const iPad = /iPad/.test(ua) || (/Macintosh/.test(ua) && touchPoints > 1);
+    const iOS = iPhone || iPad;
+    const android = /Android/.test(ua);
+
+    if (!iOS && !android && !/Mobile/.test(ua)) return 'Desktop';
+    if (/\bLine\//i.test(ua)) return 'LINE';
+    if (/FBAN|FBAV/.test(ua)) return 'Facebook 內建瀏覽器';
+    if (/Instagram/.test(ua)) return 'Instagram 內建瀏覽器';
+    if (iOS) {
+      if (/CriOS/.test(ua)) return 'iOS Chrome';
+      if (/FxiOS/.test(ua)) return 'iOS Firefox';
+      if (/EdgiOS/.test(ua)) return 'iOS Edge';
+      if (/Safari/.test(ua)) return iPhone ? 'iPhone Safari' : 'iPad Safari';
+      return 'iOS 其他瀏覽器（App 內建）';
+    }
+    if (android) {
+      if (/EdgA\//.test(ua)) return 'Android Edge';
+      if (/SamsungBrowser/.test(ua)) return 'Samsung Internet';
+      if (/Firefox/.test(ua)) return 'Android Firefox';
+      if (/; wv\)/.test(ua)) return 'Android WebView（App 內建）';
+      if (/Chrome/.test(ua)) return 'Android Chrome';
+      return 'Android 其他瀏覽器';
+    }
+    return '其他行動瀏覽器';
+  }
+
+  function renderResult() {
+    $('status').dataset.state = result.state;
+    $('status-main').textContent = STATUS_TEXT[result.state];
+    $('status-reason').textContent = result.reason ? '原因：' + result.reason : '';
+    $('elapsed').textContent = result.elapsed;
+    $('version').textContent = result.version;
+    $('server-time').textContent = result.serverTime;
+    $('count').textContent = count;
+  }
+
+  function renderDevice() {
+    $('browser').textContent = detectBrowser(navigator.userAgent, navigator.maxTouchPoints || 0);
+    $('viewport').textContent = window.innerWidth + ' × ' + window.innerHeight;
+    $('ua').textContent = navigator.userAgent;
+  }
+
+  function describeNonJson(text) {
+    const body = text.trim();
+    if (!body) return '回應非 JSON（內容為空）';
+    if (/^</.test(body)) {
+      return /accounts\.google\.com|ServiceLogin|Sign in|登入/i.test(body)
+        ? '回應非 JSON（收到 HTML，疑似 Google 登入頁，請確認後端部署權限為「所有人」）'
+        : '回應非 JSON（收到 HTML 網頁，可能是登入頁或後端錯誤頁）';
+    }
+    return '回應非 JSON（內容格式不符）';
+  }
+
+  async function ping() {
+    const controller = new AbortController();
+    let timedOut = false;
+    // 計時器涵蓋讀取回應內容的階段，避免 body 卡住時無限等待
+    const timer = setTimeout(() => { timedOut = true; controller.abort(); }, TIMEOUT_MS);
+    const out = { state: 'fail', reason: '', version: EMPTY, serverTime: EMPTY };
+
+    try {
+      const res = await fetch(GAS_URL, {
+        method: 'POST',
+        credentials: 'omit',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'ping' }),
+        signal: controller.signal
+      });
+      const text = await res.text();
+
+      if (!res.ok) {
+        out.reason = 'HTTP 狀態 ' + res.status + (res.statusText ? ' ' + res.statusText : '');
+        return out;
+      }
+
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch (e) {
+        out.reason = describeNonJson(text);
+        return out;
+      }
+
+      if (data && typeof data === 'object') {
+        if (data.version !== undefined && data.version !== null) out.version = String(data.version);
+        out.serverTime = formatTaipei(data.ts);
+      }
+      if (data && data.ok === true) {
+        out.state = 'ok';
+      } else if (data && data.ok === false) {
+        const detail = data.error || data.message;
+        out.reason = '後端回傳 ok=false' +
+          (detail ? '（' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + '）' : '');
+      } else {
+        out.reason = '回應 JSON 未包含 ok=true';
+      }
+    } catch (e) {
+      out.reason = timedOut
+        ? '逾時 15 秒'
+        : '網路/CORS 錯誤（' + ((e && e.message) || '未知錯誤') + '）';
+    } finally {
+      clearTimeout(timer);
+    }
+    return out;
+  }
+
+  async function runTest() {
+    if (running) return;
+    running = true;
+    count += 1;
+    $('retry').disabled = true;
+    $('copy-msg').textContent = '';
+    const testedAt = formatTaipei(Date.now());
+    result = { state: 'loading', reason: '', elapsed: EMPTY, version: EMPTY, serverTime: EMPTY, testedAt };
+    renderResult();
+    renderDevice();
+
+    const start = performance.now();
+    const out = await ping();
+    result = Object.assign(out, { elapsed: String(Math.round(performance.now() - start)), testedAt });
+    renderResult();
+    $('retry').disabled = false;
+    running = false;
+  }
+
+  function diagnosticsText() {
+    renderDevice();
+    return [
+      '經緯度評量系統｜iPhone Safari 連線測試（PoC）',
+      '狀態：' + STATUS_TEXT[result.state] + (result.reason ? '，原因：' + result.reason : ''),
+      '耗時（ms）：' + result.elapsed,
+      '後端版本：' + result.version,
+      '後端時間：' + result.serverTime,
+      '測試次數：' + count,
+      '瀏覽器類型：' + $('browser').textContent,
+      '可視範圍：' + $('viewport').textContent,
+      'User-Agent：' + navigator.userAgent,
+      '測試時間：' + result.testedAt
+    ].join('\n');
+  }
+
+  function legacyCopy(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.readOnly = true;
+    ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;padding:0;border:0;opacity:0;font-size:16px;';
+    document.body.appendChild(ta);
+    let ok = false;
+    try {
+      ta.focus({ preventScroll: true });
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      ok = document.execCommand('copy');
+    } catch (e) {
+      ok = false;
+    }
+    ta.remove();
+    return ok;
+  }
+
+  async function copyDiagnostics() {
+    const text = diagnosticsText();
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch (e) {
+      ok = legacyCopy(text);
+    }
+    const msg = $('copy-msg');
+    msg.classList.toggle('error', !ok);
+    msg.textContent = ok ? '已複製測試結果' : '複製失敗，請改用螢幕截圖';
+  }
+
+  $('retry').addEventListener('click', runTest);
+  $('copy').addEventListener('click', copyDiagnostics);
+  window.addEventListener('resize', renderDevice);
+  renderDevice();
+  runTest();
+})();
+</script>
+</body>
+</html>
